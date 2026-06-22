@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPUB to Markdown + Images</title>
+    <!-- JSZip for handling EPUB and creating Image Archives -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c3e50, #34495e);
+            color: white;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1rem;
+        }
+
+        .content {
+            padding: 40px;
+        }
+
+        /* Upload Zone Styling */
+        .upload-zone {
+            border: 3px dashed #ddd;
+            border-radius: 15px;
+            padding: 60px 20px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            margin-bottom: 30px;
+            position: relative;
+        }
+
+        .upload-zone:hover {
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+
+        .upload-zone.dragover {
+            border-color: #667eea;
+            background: #e8f0ff;
+            transform: scale(1.01);
+        }
+
+        .upload-icon {
+            font-size: 4rem;
+            color: #667eea;
+            margin-bottom: 20px;
+        }
+
+        .upload-text {
+            font-size: 1.2rem;
+            color: #555;
+            margin-bottom: 15px;
+        }
+
+        .upload-subtext {
+            color: #888;
+            font-size: 0.9rem;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        /* Buttons */
+        .btn {
+            border: none;
+            padding: 12px 24px;
+            border-radius: 50px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            color: white;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-copy { background: #28a745; }
+        .btn-download { background: #007bff; }
+        .btn-images { background: #e67e22; }
+
+        /* Progress Bar */
+        .progress {
+            width: 100%;
+            height: 10px;
+            background: #f0f0f0;
+            border-radius: 5px;
+            overflow: hidden;
+            margin: 20px 0;
+            display: none;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* Status Messages */
+        .status {
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+            display: none;
+            text-align: center;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        /* Info Grid */
+        .file-info {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            display: none;
+            border: 1px solid #e9ecef;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .info-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .info-label {
+            font-size: 0.85rem;
+            color: #6c757d;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            font-weight: 600;
+            color: #2c3e50;
+        }
+
+        /* Output Section */
+        .output-section {
+            margin-top: 30px;
+            display: none;
+        }
+
+        .output-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .output-header h3 {
+            color: #2c3e50;
+            font-size: 1.4rem;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .output-content {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 20px;
+            max-height: 600px;
+            overflow-y: auto;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+
+        @media (max-width: 768px) {
+            .header { padding: 30px 20px; }
+            .header h1 { font-size: 2rem; }
+            .content { padding: 20px; }
+            .upload-zone { padding: 40px 15px; }
+            .output-header { flex-direction: column; align-items: flex-start; }
+            .action-buttons { width: 100%; }
+            .btn { flex: 1; justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>EPUB to Markdown</h1>
+            <p>Convert e-books to Markdown and extract all images</p>
+        </div>
+        
+        <div class="content">
+            <div class="upload-zone" id="uploadZone">
+                <div class="upload-icon">📂</div>
+                <div class="upload-text">Drop your EPUB file here</div>
+                <div class="upload-subtext">Supports .epub files. Images will be extracted.</div>
+                <input type="file" id="fileInput" class="file-input" accept=".epub">
+            </div>
+
+            <div class="progress" id="progress">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+
+            <div class="status" id="status"></div>
+
+            <div class="file-info" id="fileInfo">
+                <div class="info-grid" id="infoGrid">
+                    <!-- Info items will be injected here -->
+                </div>
+            </div>
+
+            <div class="output-section" id="outputSection">
+                <div class="output-header">
+                    <h3>Converted Markdown</h3>
+                    <div class="action-buttons">
+                        <button class="btn btn-copy" id="copyBtn">📋 Copy MD</button>
+                        <button class="btn btn-download" id="downloadMdBtn">⬇️ Save MD</button>
+                        <button class="btn btn-images" id="downloadImgBtn">🖼️ Download Images (ZIP)</button>
+                    </div>
+                </div>
+                <div class="output-content" id="outputContent"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class EPUBToMarkdownConverter {
+            constructor() {
+                this.zip = null; // Store the JSZip instance of the loaded EPUB
+                this.convertedMarkdown = '';
+                this.bookMetadata = {};
+                this.imagesToExtract = new Map(); // Maps filename -> zip path
+                this.extractedImageCount = 0;
+                
+                this.initElements();
+                this.attachListeners();
+            }
+
+            initElements() {
+                this.uploadZone = document.getElementById('uploadZone');
+                this.fileInput = document.getElementById('fileInput');
+                this.progress = document.getElementById('progress');
+                this.progressBar = document.getElementById('progressBar');
+                this.status = document.getElementById('status');
+                this.fileInfo = document.getElementById('fileInfo');
+                this.infoGrid = document.getElementById('infoGrid');
+                this.outputSection = document.getElementById('outputSection');
+                this.outputContent = document.getElementById('outputContent');
+                this.copyBtn = document.getElementById('copyBtn');
+                this.downloadMdBtn = document.getElementById('downloadMdBtn');
+                this.downloadImgBtn = document.getElementById('downloadImgBtn');
+            }
+
+            attachListeners() {
+                this.uploadZone.addEventListener('click', () => this.fileInput.click());
+                this.fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
+                
+                ['dragover', 'dragleave', 'drop'].forEach(eventName => {
+                    this.uploadZone.addEventListener(eventName, (e) => this.handleDrag(e));
+                });
+
+                this.copyBtn.addEventListener('click', () => this.copyToClipboard());
+                this.downloadMdBtn.addEventListener('click', () => this.downloadMarkdown());
+                this.downloadImgBtn.addEventListener('click', () => this.downloadImages());
+            }
+
+            handleDrag(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.type === 'dragover') this.uploadZone.classList.add('dragover');
+                else this.uploadZone.classList.remove('dragover');
+                
+                if (e.type === 'drop' && e.dataTransfer.files.length > 0) {
+                    this.processFile(e.dataTransfer.files[0]);
+                }
+            }
+
+            handleFileSelect(e) {
+                if (e.target.files.length > 0) {
+                    this.processFile(e.target.files[0]);
+                }
+            }
+
+            resetState() {
+                this.convertedMarkdown = '';
+                this.bookMetadata = {};
+                this.imagesToExtract.clear();
+                this.extractedImageCount = 0;
+                this.zip = null;
+                this.outputSection.style.display = 'none';
+                this.fileInfo.style.display = 'none';
+                this.status.style.display = 'none';
+                this.downloadImgBtn.style.display = 'none';
+            }
+
+            async processFile(file) {
+                this.resetState();
+                
+                if (!file.name.toLowerCase().endsWith('.epub')) {
+                    this.showStatus('Please upload a valid .epub file', 'error');
+                    return;
+                }
+
+                this.showProgress();
+
+                try {
+                    // 1. Load EPUB
+                    this.zip = await JSZip.loadAsync(file);
+                    this.updateProgress(20);
+
+                    // 2. Find OPF
+                    const opfPath = await this.findOPFPath(this.zip);
+                    const opfContent = await this.zip.file(opfPath).async('string');
+                    const opfDir = opfPath.includes('/') ? opfPath.substring(0, opfPath.lastIndexOf('/')) : '';
+                    this.updateProgress(40);
+
+                    // 3. Parse Metadata & Spine
+                    const { spine, metadata } = this.parseOPF(opfContent, opfDir);
+                    this.bookMetadata = metadata;
+                    this.updateProgress(60);
+
+                    // 4. Convert Content
+                    this.convertedMarkdown = await this.convertSpineToMarkdown(spine);
+                    this.updateProgress(80);
+
+                    // 5. Done
+                    this.displayResults();
+                    this.updateProgress(100);
+                    setTimeout(() => this.hideProgress(), 500);
+                    this.showStatus('Conversion complete!', 'success');
+
+                } catch (err) {
+                    console.error(err);
+                    this.showStatus('Error processing file: ' + err.message, 'error');
+                    this.hideProgress();
+                }
+            }
+
+            async findOPFPath(zip) {
+                const container = await zip.file('META-INF/container.xml')?.async('string');
+                if (container) {
+                    const parser = new DOMParser();
+                    const doc = parser.parseFromString(container, 'text/xml');
+                    const rootfile = doc.querySelector('rootfile');
+                    if (rootfile) return rootfile.getAttribute('full-path');
+                }
+                
+                // Fallback scan
+                const opf = Object.keys(zip.files).find(f => f.endsWith('.opf'));
+                if (opf) return opf;
+                throw new Error('OPF file not found in EPUB.');
+            }
+
+            parseOPF(content, opfDir) {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(content, 'text/xml');
+                
+                // Metadata
+                const getText = (tag) => doc.querySelector(`metadata ${tag}`)?.textContent || '';
+                const metadata = {
+                    title: getText('title') || 'Untitled',
+                    creator: getText('creator') || 'Unknown Author',
+                    language: getText('language') || 'en'
+                };
+
+                // Manifest (ID -> Href)
+                const manifest = {};
+                doc.querySelectorAll('manifest item').forEach(item => {
+                    manifest[item.getAttribute('id')] = item.getAttribute('href');
+                });
+
+                // Spine (Ordered IDs)
+                const spine = [];
+                doc.querySelectorAll('spine itemref').forEach(itemref => {
+                    const id = itemref.getAttribute('idref');
+                    if (manifest[id]) {
+                        // Resolve path relative to OPF location
+                        let href = manifest[id];
+                        // If opfDir is 'OEBPS' and href is 'ch1.html', result is 'OEBPS/ch1.html'
+                        const fullPath = opfDir ? `${opfDir}/${href}` : href;
+                        spine.push({ id, href: fullPath });
+                    }
+                });
+
+                return { spine, metadata };
+            }
+
+            async convertSpineToMarkdown(spine) {
+                let fullMarkdown = `# ${this.bookMetadata.title}\n\n`;
+                fullMarkdown += `*Author: ${this.bookMetadata.creator}*\n\n---\n\n`;
+
+                for (const item of spine) {
+                    const file = this.zip.file(item.href);
+                    if (file) {
+                        const html = await file.async('string');
+                        // Pass the current file's directory to resolve relative image paths
+                        const currentDir = item.href.includes('/') ? item.href.substring(0, item.href.lastIndexOf('/')) : '';
+                        fullMarkdown += this.htmlToMarkdown(html, currentDir) + '\n\n---\n\n';
+                    }
+                }
+                return fullMarkdown;
+            }
+
+            htmlToMarkdown(html, currentDir) {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                
+                // Helper to resolve paths like "../images/pic.jpg" relative to "OEBPS/text/"
+                const resolvePath = (base, relative) => {
+                    const stack = base.split('/').filter(p => p.length > 0);
+                    const parts = relative.split('/');
+                    for (const part of parts) {
+                        if (part === '.') continue;
+                        if (part === '..') stack.pop();
+                        else stack.push(part);
+                    }
+                    return stack.join('/');
+                };
+
+                const processNode = (node) => {
+                    if (node.nodeType === 3) return node.textContent;
+                    if (node.nodeType !== 1) return '';
+
+                    let content = '';
+                    for (const child of node.childNodes) content += processNode(child);
+
+                    switch (node.tagName.toLowerCase()) {
+                        case 'h1': return `\n# ${content}\n`;
+                        case 'h2': return `\n## ${content}\n`;
+                        case 'h3': return `\n### ${content}\n`;
+                        case 'h4': return `\n#### ${content}\n`;
+                        case 'p': return `\n${content}\n`;
+                        case 'br': return '  \n';
+                        case 'strong': case 'b': return `**${content}**`;
+                        case 'em': case 'i': return `*${content}*`;
+                        case 'a': return `[${content}](${node.getAttribute('href')})`;
+                        case 'img': 
+                            const src = node.getAttribute('src');
+                            if (!src) return '';
+                            
+                            // 1. Calculate absolute path in ZIP
+                            const fullPath = resolvePath(currentDir, src);
+                            
+                            // 2. Extract Filename for Markdown reference
+                            const filename = fullPath.split('/').pop();
+                            
+                            // 3. Store for extraction
+                            // We use the filename as the key for the downloaded folder
+                            // Handle collisions if necessary (simplified here)
+                            if (this.zip.file(fullPath)) {
+                                this.imagesToExtract.set(filename, fullPath);
+                            }
+
+                            return `\n![${node.getAttribute('alt') || 'image'}](images/${filename})\n`;
+                        
+                        case 'ul': return `\n${content}\n`;
+                        case 'ol': return `\n${content}\n`;
+                        case 'li': return `- ${content}\n`;
+                        case 'blockquote': return `\n> ${content}\n`;
+                        case 'pre': return `\n\`\`\`\n${content}\n\`\`\`\n`;
+                        case 'code': return `\`${content}\``;
+                        default: return content;
+                    }
+                };
+
+                return processNode(doc.body);
+            }
+
+            displayResults() {
+                // Info Grid
+                this.infoGrid.innerHTML = `
+                    <div class="info-item"><span class="info-label">Title</span><span class="info-value">${this.bookMetadata.title}</span></div>
+                    <div class="info-item"><span class="info-label">Author</span><span class="info-value">${this.bookMetadata.creator}</span></div>
+                    <div class="info-item"><span class="info-label">Images Found</span><span class="info-value">${this.imagesToExtract.size}</span></div>
+                `;
+                this.fileInfo.style.display = 'block';
+
+                // Output
+                this.outputContent.textContent = this.convertedMarkdown;
+                this.outputSection.style.display = 'block';
+
+                // Show Image Download Button only if images found
+                if (this.imagesToExtract.size > 0) {
+                    this.downloadImgBtn.style.display = 'inline-flex';
+                    this.downloadImgBtn.textContent = `🖼️ Download Images (${this.imagesToExtract.size})`;
+                } else {
+                    this.downloadImgBtn.style.display = 'none';
+                }
+            }
+
+            async downloadImages() {
+                if (this.imagesToExtract.size === 0) return;
+
+                const imgZip = new JSZip();
+                const folder = imgZip.folder("images");
+                let count = 0;
+
+                this.showStatus('Creating image archive...', 'success');
+
+                try {
+                    const promises = [];
+                    for (const [filename, zipPath] of this.imagesToExtract) {
+                        const file = this.zip.file(zipPath);
+                        if (file) {
+                            promises.push(
+                                file.async('blob').then(blob => {
+                                    folder.file(filename, blob);
+                                    count++;
+                                })
+                            );
+                        }
+                    }
+
+                    await Promise.all(promises);
+                    
+                    const content = await imgZip.generateAsync({type:"blob"});
+                    const url = URL.createObjectURL(content);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `${this.bookMetadata.title.replace(/[^a-z0-9]/gi, '_')}_images.zip`;
+                    link.click();
+                    URL.revokeObjectURL(url);
+                    
+                    this.showStatus(`Downloaded ${count} images!`, 'success');
+                } catch (e) {
+                    this.showStatus('Error zipping images', 'error');
+                }
+            }
+
+            copyToClipboard() {
+                navigator.clipboard.writeText(this.convertedMarkdown).then(() => {
+                    this.showStatus('Markdown copied to clipboard!', 'success');
+                });
+            }
+
+            downloadMarkdown() {
+                const blob = new Blob([this.convertedMarkdown], {type: 'text/markdown'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${this.bookMetadata.title.replace(/[^a-z0-9]/gi, '_')}.md`;
+                a.click();
+                URL.revokeObjectURL(url);
+            }
+
+            showProgress() {
+                this.progress.style.display = 'block';
+                this.progressBar.style.width = '0%';
+            }
+
+            updateProgress(percent) {
+                this.progressBar.style.width = `${percent}%`;
+            }
+
+            hideProgress() {
+                this.progress.style.display = 'none';
+            }
+
+            showStatus(msg, type) {
+                this.status.textContent = msg;
+                this.status.className = `status ${type}`;
+                this.status.style.display = 'block';
+                if (type === 'success') setTimeout(() => this.status.style.display = 'none', 3000);
+            }
+        }
+
+        new EPUBToMarkdownConverter();
+    </script>
+</body>
+</html>

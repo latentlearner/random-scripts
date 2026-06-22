@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown ↔ Word Converter</title>
+    <!-- Mammoth for Docx to HTML -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <!-- Turndown for HTML to Markdown -->
+    <script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+    <!-- Turndown GFM Plugin for Tables -->
+    <script src="https://unpkg.com/turndown-plugin-gfm/dist/turndown-plugin-gfm.js"></script>
+    <!-- JSZip for file handling -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- FileSaver for saving files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <!-- Showdown for Markdown to HTML preview -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/showdown/2.1.0/showdown.min.js"></script>
+    <!-- Docx.js for Markdown to Docx -->
+    <script src="https://cdn.jsdelivr.net/npm/docx@7.8.2/build/index.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 16px;
+        }
+
+        .content {
+            padding: 40px;
+        }
+
+        .converter-section {
+            margin-bottom: 40px;
+        }
+
+        .section-title {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 3px solid #667eea;
+        }
+
+        .upload-area {
+            border: 3px dashed #667eea;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            background: #f8f9ff;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 20px;
+        }
+
+        .upload-area:hover {
+            border-color: #764ba2;
+            background: #f0f2ff;
+        }
+
+        .upload-area.dragover {
+            border-color: #764ba2;
+            background: #e8ebff;
+            transform: scale(1.02);
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+
+        .upload-area input[type="file"] {
+            display: none;
+        }
+
+        .button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            margin: 10px 5px;
+        }
+
+        .button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .preview-area {
+            margin-top: 20px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #f9f9f9;
+            max-height: 400px;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .image-list {
+            margin-top: 20px;
+            display: none;
+        }
+
+        .image-item {
+            display: inline-block;
+            margin: 10px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: white;
+        }
+
+        .image-item img {
+            max-width: 200px;
+            max-height: 150px;
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .image-item .image-name {
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+        }
+
+        .divider {
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #667eea, transparent);
+            margin: 40px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📄 Markdown ↔ Word Converter</h1>
+            <p>Convert between Markdown and MS Word with formatting, tables, and image extraction</p>
+        </div>
+
+        <div class="content">
+            <!-- Word to Markdown Section -->
+            <div class="converter-section">
+                <h2 class="section-title">📥 Word to Markdown</h2>
+                
+                <div class="upload-area" id="wordUploadArea">
+                    <div class="upload-icon">📄</div>
+                    <h3>Drop your .docx file here or click to browse</h3>
+                    <p>Supports formatting, tables, and images</p>
+                    <input type="file" id="wordInput" accept=".docx">
+                </div>
+
+                <button class="button" id="convertToMd" disabled>Convert to Markdown</button>
+                <button class="button" id="downloadMd" disabled style="display: none;">Download Markdown</button>
+                <button class="button" id="downloadWordImages" disabled style="display: none;">Download Images (ZIP)</button>
+
+                <div class="status" id="wordStatus"></div>
+                <div class="preview-area" id="wordPreview"></div>
+                <div class="image-list" id="wordImageList"></div>
+            </div>
+
+            <div class="divider"></div>
+
+            <!-- Markdown to Word Section -->
+            <div class="converter-section">
+                <h2 class="section-title">📤 Markdown to Word</h2>
+                
+                <div class="upload-area" id="mdUploadArea">
+                    <div class="upload-icon">📝</div>
+                    <h3>Drop your .md file here or click to browse</h3>
+                    <p>Supports formatting, tables, and images</p>
+                    <input type="file" id="mdInput" accept=".md,.markdown">
+                </div>
+
+                <button class="button" id="convertToWord" disabled>Convert to Word</button>
+                <button class="button" id="downloadWord" disabled style="display: none;">Download Word Document</button>
+
+                <div class="status" id="mdStatus"></div>
+                <div class="preview-area" id="mdPreview"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let currentWordFile = null;
+        let currentMdFile = null;
+        let extractedImages = [];
+        let convertedMarkdown = '';
+        let convertedWordBlob = null;
+
+        // Initialize upload areas
+        function initUploadArea(areaId, inputId, callback) {
+            const area = document.getElementById(areaId);
+            const input = document.getElementById(inputId);
+
+            area.addEventListener('click', () => input.click());
+            
+            area.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                area.classList.add('dragover');
+            });
+
+            area.addEventListener('dragleave', () => {
+                area.classList.remove('dragover');
+            });
+
+            area.addEventListener('drop', (e) => {
+                e.preventDefault();
+                area.classList.remove('dragover');
+                if (e.dataTransfer.files.length) {
+                    input.files = e.dataTransfer.files;
+                    callback(e.dataTransfer.files[0]);
+                }
+            });
+
+            input.addEventListener('change', (e) => {
+                if (e.target.files.length) {
+                    callback(e.target.files[0]);
+                }
+            });
+        }
+
+        // Show status message
+        function showStatus(elementId, message, type) {
+            const status = document.getElementById(elementId);
+            status.textContent = message;
+            status.className = `status ${type}`;
+            status.style.display = 'block';
+        }
+
+        // Word to Markdown conversion
+        initUploadArea('wordUploadArea', 'wordInput', (file) => {
+            currentWordFile = file;
+            document.getElementById('convertToMd').disabled = false;
+            showStatus('wordStatus', `File loaded: ${file.name}`, 'info');
+        });
+
+        document.getElementById('convertToMd').addEventListener('click', async () => {
+            if (!currentWordFile) return;
+
+            showStatus('wordStatus', 'Converting...', 'info');
+            extractedImages = [];
+            document.getElementById('wordImageList').style.display = 'none';
+            document.getElementById('wordImageList').innerHTML = '';
+
+            try {
+                const arrayBuffer = await currentWordFile.arrayBuffer();
+                
+                // 1. Convert DOCX to HTML using Mammoth
+                const result = await mammoth.convertToHtml(
+                    { arrayBuffer: arrayBuffer },
+                    {
+                        styleMap: [
+                            "p[style-name='Normal'] => p:fresh",
+                            "r[style-name='Strong'] => strong",
+                            "p[style-name='Heading 1'] => h1:fresh",
+                            "p[style-name='Heading 2'] => h2:fresh",
+                            "p[style-name='Heading 3'] => h3:fresh",
+                            "p[style-name='Heading 4'] => h4:fresh",
+                            "p[style-name='Heading 5'] => h5:fresh",
+                            "p[style-name='Heading 6'] => h6:fresh",
+                            "table => table",
+                            "tr => tr",
+                            "td => td",
+                            "th => th"
+                        ],
+                        includeDefaultStyleMap: true,
+                        convertImage: mammoth.images.imgElement((image) => {
+                            return image.read("base64").then((imageBuffer) => {
+                                const extension = image.contentType.split('/')[1];
+                                const imageName = `image_${extractedImages.length + 1}.${extension}`;
+                                
+                                extractedImages.push({
+                                    name: imageName,
+                                    data: imageBuffer,
+                                    contentType: image.contentType
+                                });
+
+                                // We use a placeholder here, or the base64. 
+                                // Turndown will keep the img tag if we want, or we can customize it.
+                                // For now, we return the base64 so the preview works perfectly.
+                                return {
+                                    src: `data:${image.contentType};base64,${imageBuffer}`
+                                };
+                            });
+                        })
+                    }
+                );
+
+                const htmlContent = result.value;
+
+                // 2. Convert HTML to Markdown using Turndown
+                const turndownService = new TurndownService({
+                    headingStyle: 'atx',
+                    codeBlockStyle: 'fenced'
+                });
+                
+                // Add the GFM plugin (essential for Tables)
+                const gfm = turndownPluginGfm.gfm;
+                turndownService.use(gfm);
+
+                // Perform the conversion
+                convertedMarkdown = turndownService.turndown(htmlContent);
+
+                // Fix image paths for the download (optional optimization)
+                // Currently they are large base64 strings in the MD.
+                // You could replace them with relative paths if you wanted users to download the zip.
+                // For now, we keep base64 in the MD so the file is self-contained.
+
+                // Display preview
+                const preview = document.getElementById('wordPreview');
+                preview.innerHTML = `<pre style="white-space: pre-wrap; word-wrap: break-word;">${escapeHtml(convertedMarkdown)}</pre>`;
+                preview.style.display = 'block';
+
+                // Display extracted images info
+                if (extractedImages.length > 0) {
+                    const imageList = document.getElementById('wordImageList');
+                    imageList.innerHTML = '<h3>Extracted Images:</h3>';
+                    
+                    extractedImages.forEach(img => {
+                        const imgDiv = document.createElement('div');
+                        imgDiv.className = 'image-item';
+                        imgDiv.innerHTML = `
+                            <img src="data:${img.contentType};base64,${img.data}" alt="${img.name}">
+                            <div class="image-name">${img.name}</div>
+                        `;
+                        imageList.appendChild(imgDiv);
+                    });
+                    
+                    imageList.style.display = 'block';
+                    document.getElementById('downloadWordImages').style.display = 'inline-block';
+                    document.getElementById('downloadWordImages').disabled = false;
+                }
+
+                document.getElementById('downloadMd').style.display = 'inline-block';
+                document.getElementById('downloadMd').disabled = false;
+                
+                showStatus('wordStatus', `Conversion complete! ${extractedImages.length} images extracted.`, 'success');
+            } catch (error) {
+                console.error(error);
+                showStatus('wordStatus', `Error: ${error.message}`, 'error');
+            }
+        });
+
+        document.getElementById('downloadMd').addEventListener('click', () => {
+            // Optional: If you want the downloaded MD to have clean filenames instead of base64
+            let downloadContent = convertedMarkdown;
+            extractedImages.forEach(img => {
+                // Simple string replacement to swap base64 for filename
+                // Note: this assumes the base64 strings are unique enough not to conflict
+                // A more robust way would be to track tokens during turndown conversion
+                const base64Str = `data:${img.contentType};base64,${img.data}`;
+                downloadContent = downloadContent.split(base64Str).join(`images/${img.name}`);
+            });
+
+            const blob = new Blob([downloadContent], { type: 'text/markdown' });
+            const fileName = currentWordFile.name.replace(/\.[^/.]+$/, '.md');
+            saveAs(blob, fileName);
+        });
+
+        document.getElementById('downloadWordImages').addEventListener('click', async () => {
+            const zip = new JSZip();
+            const imagesFolder = zip.folder('images');
+
+            extractedImages.forEach(img => {
+                imagesFolder.file(img.name, img.data, { base64: true });
+            });
+
+            const content = await zip.generateAsync({ type: 'blob' });
+            saveAs(content, 'extracted_images.zip');
+        });
+
+        // Markdown to Word conversion
+        initUploadArea('mdUploadArea', 'mdInput', (file) => {
+            currentMdFile = file;
+            document.getElementById('convertToWord').disabled = false;
+            showStatus('mdStatus', `File loaded: ${file.name}`, 'info');
+        });
+
+        document.getElementById('convertToWord').addEventListener('click', async () => {
+            if (!currentMdFile) return;
+
+            showStatus('mdStatus', 'Converting...', 'info');
+
+            try {
+                const text = await currentMdFile.text();
+                
+                // Display preview
+                const converter = new showdown.Converter({ tables: true });
+                const html = converter.makeHtml(text);
+                const preview = document.getElementById('mdPreview');
+                preview.innerHTML = html;
+                preview.style.display = 'block';
+
+                // Convert to Word
+                const doc = await convertMarkdownToDocx(text);
+                convertedWordBlob = await docx.Packer.toBlob(doc);
+
+                document.getElementById('downloadWord').style.display = 'inline-block';
+                document.getElementById('downloadWord').disabled = false;
+                
+                showStatus('mdStatus', 'Conversion complete!', 'success');
+            } catch (error) {
+                showStatus('mdStatus', `Error: ${error.message}`, 'error');
+            }
+        });
+
+        document.getElementById('downloadWord').addEventListener('click', () => {
+            const fileName = currentMdFile.name.replace(/\.[^/.]+$/, '.docx');
+            saveAs(convertedWordBlob, fileName);
+        });
+
+        // Markdown to DOCX conversion function
+        async function convertMarkdownToDocx(markdown) {
+            const lines = markdown.split('\n');
+            const children = [];
+
+            let inTable = false;
+            let tableRows = [];
+            let inCodeBlock = false;
+            let codeLines = [];
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+
+                // Handle code blocks
+                if (line.trim().startsWith('```')) {
+                    if (inCodeBlock) {
+                        children.push(new docx.Paragraph({
+                            text: codeLines.join('\n'),
+                            shading: { fill: 'f5f5f5' },
+                            spacing: { before: 200, after: 200 }
+                        }));
+                        codeLines = [];
+                        inCodeBlock = false;
+                    } else {
+                        inCodeBlock = true;
+                    }
+                    continue;
+                }
+
+                if (inCodeBlock) {
+                    codeLines.push(line);
+                    continue;
+                }
+
+                // Handle tables
+                if (line.trim().startsWith('|')) {
+                    if (!inTable) {
+                        inTable = true;
+                        tableRows = [];
+                    }
+                    tableRows.push(line);
+                    continue;
+                } else if (inTable) {
+                    children.push(createTable(tableRows));
+                    inTable = false;
+                    tableRows = [];
+                }
+
+                // Handle headings
+                const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+                if (headingMatch) {
+                    const level = headingMatch[1].length;
+                    const text = headingMatch[2];
+                    children.push(new docx.Paragraph({
+                        text: text,
+                        heading: level === 1 ? docx.HeadingLevel.HEADING_1 :
+                                level === 2 ? docx.HeadingLevel.HEADING_2 :
+                                level === 3 ? docx.HeadingLevel.HEADING_3 :
+                                level === 4 ? docx.HeadingLevel.HEADING_4 :
+                                level === 5 ? docx.HeadingLevel.HEADING_5 :
+                                docx.HeadingLevel.HEADING_6,
+                        spacing: { before: 240, after: 120 }
+                    }));
+                    continue;
+                }
+
+                // Handle regular paragraphs
+                if (line.trim()) {
+                    children.push(new docx.Paragraph({
+                        children: parseInlineFormatting(line),
+                        spacing: { after: 120 }
+                    }));
+                } else {
+                    children.push(new docx.Paragraph({ text: '' }));
+                }
+            }
+
+            // Handle remaining table
+            if (inTable && tableRows.length > 0) {
+                children.push(createTable(tableRows));
+            }
+
+            return new docx.Document({
+                sections: [{
+                    properties: {},
+                    children: children
+                }]
+            });
+        }
+
+        function parseInlineFormatting(text) {
+            const children = [];
+            let current = '';
+            let i = 0;
+
+            while (i < text.length) {
+                // Bold and italic
+                if (text.substring(i, i + 3) === '***' || text.substring(i, i + 3) === '___') {
+                    if (current) {
+                        children.push(new docx.TextRun(current));
+                        current = '';
+                    }
+                    const end = text.indexOf(text.substring(i, i + 3), i + 3);
+                    if (end !== -1) {
+                        children.push(new docx.TextRun({
+                            text: text.substring(i + 3, end),
+                            bold: true,
+                            italics: true
+                        }));
+                        i = end + 3;
+                        continue;
+                    }
+                }
+
+                // Bold
+                if (text.substring(i, i + 2) === '**' || text.substring(i, i + 2) === '__') {
+                    if (current) {
+                        children.push(new docx.TextRun(current));
+                        current = '';
+                    }
+                    const end = text.indexOf(text.substring(i, i + 2), i + 2);
+                    if (end !== -1) {
+                        children.push(new docx.TextRun({
+                            text: text.substring(i + 2, end),
+                            bold: true
+                        }));
+                        i = end + 2;
+                        continue;
+                    }
+                }
+
+                // Italic
+                if (text[i] === '*' || text[i] === '_') {
+                    if (current) {
+                        children.push(new docx.TextRun(current));
+                        current = '';
+                    }
+                    const end = text.indexOf(text[i], i + 1);
+                    if (end !== -1) {
+                        children.push(new docx.TextRun({
+                            text: text.substring(i + 1, end),
+                            italics: true
+                        }));
+                        i = end + 1;
+                        continue;
+                    }
+                }
+
+                // Code
+                if (text[i] === '`') {
+                    if (current) {
+                        children.push(new docx.TextRun(current));
+                        current = '';
+                    }
+                    const end = text.indexOf('`', i + 1);
+                    if (end !== -1) {
+                        children.push(new docx.TextRun({
+                            text: text.substring(i + 1, end),
+                            font: 'Courier New',
+                            shading: { fill: 'f5f5f5' }
+                        }));
+                        i = end + 1;
+                        continue;
+                    }
+                }
+
+                current += text[i];
+                i++;
+            }
+
+            if (current) {
+                children.push(new docx.TextRun(current));
+            }
+
+            return children.length > 0 ? children : [new docx.TextRun(text)];
+        }
+
+        function createTable(tableRows) {
+            const rows = tableRows.map(row => {
+                const cells = row.split('|').filter(cell => cell.trim());
+                return new docx.TableRow({
+                    children: cells.map(cell => new docx.TableCell({
+                        children: [new docx.Paragraph(cell.trim())],
+                        margins: {
+                            top: 100,
+                            bottom: 100,
+                            left: 100,
+                            right: 100
+                        }
+                    }))
+                });
+            }).filter((_, index) => index !== 1); // Remove separator row
+
+            return new docx.Table({
+                rows: rows,
+                width: { size: 100, type: docx.WidthType.PERCENTAGE },
+                borders: {
+                    top: { style: docx.BorderStyle.SINGLE, size: 1 },
+                    bottom: { style: docx.BorderStyle.SINGLE, size: 1 },
+                    left: { style: docx.BorderStyle.SINGLE, size: 1 },
+                    right: { style: docx.BorderStyle.SINGLE, size: 1 },
+                    insideHorizontal: { style: docx.BorderStyle.SINGLE, size: 1 },
+                    insideVertical: { style: docx.BorderStyle.SINGLE, size: 1 }
+                }
+            });
+        }
+
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PPTX to Markdown Converter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip is required for reading the PPTX container and creating the download bundle -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        .drag-active {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+        .loader {
+            border-top-color: #3b82f6;
+            -webkit-animation: spinner 1.5s linear infinite;
+            animation: spinner 1.5s linear infinite;
+        }
+        @keyframes spinner {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-800">
+
+    <div class="max-w-4xl mx-auto p-6">
+        <!-- Header -->
+        <header class="mb-10 text-center">
+            <h1 class="text-4xl font-bold text-slate-900 mb-2">PPTX to Markdown</h1>
+            <p class="text-slate-600">Convert slides to formatted text, tables, and bundled images.</p>
+        </header>
+
+        <!-- Main Card -->
+        <div class="bg-white rounded-xl shadow-lg p-8 border border-slate-200">
+            
+            <!-- Upload Zone -->
+            <div id="drop-zone" class="border-4 border-dashed border-slate-300 rounded-xl p-10 text-center transition-colors cursor-pointer hover:bg-slate-50">
+                <div class="pointer-events-none">
+                    <svg class="w-16 h-16 mx-auto text-slate-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                    </svg>
+                    <p class="text-xl font-medium text-slate-700">Drag & Drop your PowerPoint (.pptx)</p>
+                    <p class="text-sm text-slate-500 mt-2">or click to browse</p>
+                </div>
+                <input type="file" id="file-input" class="hidden" accept=".pptx">
+            </div>
+
+            <!-- Progress Area -->
+            <div id="progress-area" class="hidden mt-8">
+                <div class="flex items-center justify-center space-x-3 mb-4">
+                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-200 h-8 w-8"></div>
+                    <span id="status-text" class="text-slate-700 font-medium">Processing...</span>
+                </div>
+                <div class="w-full bg-slate-200 rounded-full h-2.5">
+                    <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Result Area -->
+            <div id="result-area" class="hidden mt-8 text-center">
+                <div class="bg-green-50 text-green-800 p-4 rounded-lg mb-6 flex items-center justify-center">
+                    <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    Conversion Complete!
+                </div>
+                
+                <button id="download-btn" class="inline-flex items-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow transition-colors">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Download ZIP (Markdown + Images)
+                </button>
+            </div>
+
+            <!-- Log Output -->
+            <div id="log-container" class="hidden mt-8 p-4 bg-slate-900 rounded-lg text-xs font-mono text-green-400 h-48 overflow-y-auto">
+                <div id="logs"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const progressArea = document.getElementById('progress-area');
+        const progressBar = document.getElementById('progress-bar');
+        const statusText = document.getElementById('status-text');
+        const resultArea = document.getElementById('result-area');
+        const downloadBtn = document.getElementById('download-btn');
+        const logsDiv = document.getElementById('logs');
+        const logContainer = document.getElementById('log-container');
+
+        let currentDownloadBlob = null;
+        let currentFileName = "presentation";
+
+        // --- Event Listeners ---
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-active');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-active');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-active');
+            if (e.dataTransfer.files.length) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        downloadBtn.addEventListener('click', () => {
+            if (currentDownloadBlob) {
+                const url = URL.createObjectURL(currentDownloadBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${currentFileName}_converted.zip`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+        });
+
+        // --- Main Logic ---
+
+        function log(msg) {
+            const p = document.createElement('div');
+            p.textContent = `> ${msg}`;
+            logsDiv.appendChild(p);
+            logsDiv.scrollTop = logsDiv.scrollHeight;
+        }
+
+        async function handleFile(file) {
+            if (!file.name.endsWith('.pptx')) {
+                alert('Please upload a .pptx file');
+                return;
+            }
+
+            // Reset UI
+            currentFileName = file.name.replace('.pptx', '');
+            progressArea.classList.remove('hidden');
+            resultArea.classList.add('hidden');
+            logContainer.classList.remove('hidden');
+            logsDiv.innerHTML = '';
+            progressBar.style.width = '0%';
+            
+            try {
+                log("Reading file...");
+                const arrayBuffer = await file.arrayBuffer();
+                const zip = await JSZip.loadAsync(arrayBuffer);
+                
+                log("File loaded. Parsing structure...");
+                const result = await processPPTX(zip);
+                
+                log("Compressing output...");
+                currentDownloadBlob = await result.generateAsync({ type: "blob" });
+                
+                progressArea.classList.add('hidden');
+                resultArea.classList.remove('hidden');
+                log("Done! Ready to download.");
+                
+            } catch (err) {
+                console.error(err);
+                progressArea.classList.add('hidden');
+                alert("Error processing file: " + err.message);
+                log("Error: " + err.message);
+            }
+        }
+
+        async function processPPTX(zip) {
+            const parser = new DOMParser();
+            
+            // 1. Get Slide Order from presentation.xml
+            // The file order in the zip isn't guaranteed to match presentation order.
+            // We need to map rId -> slide filename.
+            const presXmlText = await zip.file("ppt/presentation.xml").async("text");
+            const presDoc = parser.parseFromString(presXmlText, "application/xml");
+            
+            // Also need presentation relationships to map rId to filenames
+            const presRelsText = await zip.file("ppt/_rels/presentation.xml.rels").async("text");
+            const presRelsDoc = parser.parseFromString(presRelsText, "application/xml");
+
+            // Create map of rId -> Target (e.g., "slides/slide1.xml")
+            const relMap = {};
+            const rels = presRelsDoc.getElementsByTagName("Relationship");
+            for (let i = 0; i < rels.length; i++) {
+                relMap[rels[i].getAttribute("Id")] = rels[i].getAttribute("Target");
+            }
+
+            // Get slide IDs in order
+            const slideIdList = presDoc.getElementsByTagName("p:sldId");
+            const slideFiles = [];
+            
+            for (let i = 0; i < slideIdList.length; i++) {
+                const rId = slideIdList[i].getAttribute("r:id");
+                let target = relMap[rId];
+                // Target might be "slides/slide1.xml" or just "slide1.xml" depending on how rels are defined
+                if (!target.startsWith("slides/")) {
+                    target = "slides/" + target;
+                }
+                // Determine full path in zip (usually ppt/slides/slideX.xml)
+                // Note: Target is relative to ppt/ usually
+                slideFiles.push(`ppt/${target}`);
+            }
+
+            log(`Found ${slideFiles.length} slides.`);
+
+            // 2. Process each slide
+            let markdownContent = `# ${currentFileName}\n\n`;
+            const outputImages = {}; // Map: finalFileName -> blob
+
+            for (let i = 0; i < slideFiles.length; i++) {
+                const slideIndex = i + 1;
+                const filePath = slideFiles[i];
+                
+                statusText.innerText = `Processing Slide ${slideIndex}/${slideFiles.length}`;
+                progressBar.style.width = `${(slideIndex / slideFiles.length) * 100}%`;
+                
+                if (!zip.file(filePath)) {
+                    log(`Warning: Could not find file ${filePath}`);
+                    continue;
+                }
+
+                const slideXmlText = await zip.file(filePath).async("text");
+                const slideDoc = parser.parseFromString(slideXmlText, "application/xml");
+
+                // Get relationships for this specific slide (images are linked here)
+                const slideRelsPath = filePath.replace("slides/", "slides/_rels/") + ".rels";
+                let slideRelsMap = {};
+                
+                if (zip.file(slideRelsPath)) {
+                    const sRelsText = await zip.file(slideRelsPath).async("text");
+                    const sRelsDoc = parser.parseFromString(sRelsText, "application/xml");
+                    const sRels = sRelsDoc.getElementsByTagName("Relationship");
+                    for (let r = 0; r < sRels.length; r++) {
+                        slideRelsMap[sRels[r].getAttribute("Id")] = sRels[r].getAttribute("Target");
+                    }
+                }
+
+                // Extract Content
+                markdownContent += `## Slide ${slideIndex}\n\n`;
+                
+                const extracted = await extractSlideContent(slideDoc, slideIndex, slideRelsMap, zip, outputImages);
+                markdownContent += extracted + "\n---\n\n";
+            }
+
+            // 3. Create Output Zip
+            const outputZip = new JSZip();
+            outputZip.file("presentation.md", markdownContent);
+            const imgFolder = outputZip.folder("images");
+            
+            for (const [filename, blob] of Object.entries(outputImages)) {
+                imgFolder.file(filename, blob);
+            }
+
+            return outputZip;
+        }
+
+        async function extractSlideContent(slideDoc, slideIndex, relsMap, mainZip, outputImages) {
+            let slideMd = "";
+            let imgCounter = 1;
+
+            // In PPTX XML, the logical order of elements is usually preserved in the document order.
+            // We look for <p:sp> (Shapes), <p:graphicFrame> (Tables/Charts), <p:pic> (Images).
+            // These are usually children of <p:spTree>.
+
+            const spTree = slideDoc.getElementsByTagName("p:spTree")[0];
+            if (!spTree) return "";
+
+            // Helper to determine type of node
+            const getNodeType = (node) => {
+                if (node.tagName.endsWith(":sp")) return "shape";
+                if (node.tagName.endsWith(":pic")) return "image";
+                if (node.tagName.endsWith(":graphicFrame")) return "graphic";
+                return "unknown";
+            };
+
+            for (let i = 0; i < spTree.childNodes.length; i++) {
+                const node = spTree.childNodes[i];
+                const type = getNodeType(node);
+
+                if (type === "shape") {
+                    // Extract Text
+                    const txBody = node.getElementsByTagName("p:txBody")[0];
+                    if (txBody) {
+                        const paras = txBody.getElementsByTagName("a:p");
+                        for (let p = 0; p < paras.length; p++) {
+                            const para = paras[p];
+                            let paraText = "";
+                            
+                            // Get all text runs
+                            const runs = para.getElementsByTagName("a:t");
+                            for (let r = 0; r < runs.length; r++) {
+                                paraText += runs[r].textContent;
+                            }
+
+                            if (paraText.trim().length > 0) {
+                                // Check indentation level for bullet points
+                                let lvl = 0;
+                                const pPr = para.getElementsByTagName("a:pPr")[0];
+                                if (pPr && pPr.getAttribute("lvl")) {
+                                    lvl = parseInt(pPr.getAttribute("lvl"));
+                                }
+
+                                // Heuristic: If it's the title shape (usually first text or specific placeholder), make it bold/Heading
+                                // Simplified: If indentation is 0, just text, else bullet.
+                                // Improvement: check placeholder type.
+                                const nvSpPr = node.getElementsByTagName("p:nvSpPr")[0];
+                                const ph = nvSpPr ? nvSpPr.getElementsByTagName("p:ph")[0] : null;
+                                const phType = ph ? ph.getAttribute("type") : "";
+
+                                if (phType === "ctrTitle" || phType === "title") {
+                                    slideMd += `### ${paraText}\n\n`;
+                                } else if (phType === "subTitle") {
+                                    slideMd += `#### ${paraText}\n\n`;
+                                } else {
+                                    // Bullet points logic
+                                    const indent = "  ".repeat(lvl);
+                                    slideMd += `${indent}- ${paraText}\n`;
+                                }
+                            }
+                        }
+                        if (slideMd.trim().length > 0 && !slideMd.endsWith("\n")) slideMd += "\n";
+                    }
+                } 
+                else if (type === "image") {
+                    // Extract Image
+                    const blip = node.getElementsByTagName("a:blip")[0];
+                    if (blip) {
+                        const embedId = blip.getAttribute("r:embed");
+                        if (embedId && relsMap[embedId]) {
+                            let imgTarget = relsMap[embedId];
+                            // Rel path usually: "../media/image1.png" -> Resolve to "ppt/media/image1.png"
+                            // Sometimes it's absolute within zip
+                            let zipPath = "";
+                            if (imgTarget.startsWith("../")) {
+                                zipPath = "ppt/" + imgTarget.replace("../", "");
+                            } else {
+                                zipPath = "ppt/slides/" + imgTarget; // fallback, usually rare
+                            }
+
+                            // Normalize path to handle edge cases
+                            // Simple norm: remove 'ppt/ppt/' duplications if they occur
+                            
+                            if (mainZip.file(zipPath)) {
+                                const imgExt = zipPath.split('.').pop();
+                                const newFileName = `slide-${slideIndex}-image-${imgCounter}.${imgExt}`;
+                                const imgBlob = await mainZip.file(zipPath).async("blob");
+                                
+                                outputImages[newFileName] = imgBlob;
+                                
+                                slideMd += `\n![Image](images/${newFileName})\n\n`;
+                                imgCounter++;
+                            }
+                        }
+                    }
+                }
+                else if (type === "graphic") {
+                    // Check for Table
+                    const tbl = node.getElementsByTagName("a:tbl")[0];
+                    if (tbl) {
+                        const rows = tbl.getElementsByTagName("a:tr");
+                        let tableMd = "";
+                        
+                        for (let r = 0; r < rows.length; r++) {
+                            const cells = rows[r].getElementsByTagName("a:tc");
+                            let rowLine = "|";
+                            
+                            for (let c = 0; c < cells.length; c++) {
+                                const txBody = cells[c].getElementsByTagName("a:txBody")[0];
+                                let cellText = "";
+                                if (txBody) {
+                                    const cellParas = txBody.getElementsByTagName("a:p");
+                                    for (let cp = 0; cp < cellParas.length; cp++) {
+                                        const runs = cellParas[cp].getElementsByTagName("a:t");
+                                        for (let cr = 0; cr < runs.length; cr++) {
+                                            cellText += runs[cr].textContent;
+                                        }
+                                        if (cp < cellParas.length - 1) cellText += "<br>";
+                                    }
+                                }
+                                rowLine += ` ${cellText.trim()} |`;
+                            }
+                            tableMd += rowLine + "\n";
+                            
+                            // Add separator after header (assuming first row is header)
+                            if (r === 0) {
+                                let sepLine = "|";
+                                for (let c = 0; c < cells.length; c++) {
+                                    sepLine += "---|";
+                                }
+                                tableMd += sepLine + "\n";
+                            }
+                        }
+                        slideMd += `\n${tableMd}\n`;
+                    }
+                }
+            }
+            return slideMd;
+        }
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Gantt Builder</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1e40af;
+            --bg-light: #f3f4f6;
+            --bg-white: #ffffff;
+            --border: #e5e7eb;
+            --text-main: #1f2937;
+            --text-muted: #6b7280;
+            --danger: #ef4444;
+            --success: #10b981;
+            --critical: #ef4444;
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+
+        body { margin: 0; background-color: var(--bg-light); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; }
+
+        /* Header */
+        header {
+            background: var(--bg-white);
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            z-index: 10;
+            flex-wrap: wrap; 
+            gap: 1rem;
+        }
+
+        h1 { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--primary-dark); }
+        
+        .btn-group { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+        button {
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            border: 1px solid var(--border);
+            background: var(--bg-white);
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        button:hover { background-color: var(--bg-light); }
+        
+        button.primary { background-color: var(--primary); color: white; border-color: var(--primary); }
+        button.primary:hover { background-color: var(--primary-dark); }
+        
+        button.secondary { background-color: #f3f4f6; color: var(--text-main); border-color: var(--border); }
+        button.secondary:hover { background-color: #e5e7eb; }
+        
+        button.danger { color: var(--danger); border-color: var(--danger); }
+        button.danger:hover { background-color: #fee2e2; }
+
+        /* Main Layout */
+        .app-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sidebar (Input) */
+        .sidebar {
+            width: 400px;
+            background: var(--bg-white);
+            border-right: 1px solid var(--border);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .sidebar-header {
+            padding: 1rem;
+            border-bottom: 1px solid var(--border);
+            background: #f9fafb;
+            position: sticky;
+            top: 0;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        
+        /* Settings Panel */
+        .settings-card {
+            background: white;
+            border: 1px solid var(--border);
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .settings-card h3 { margin: 0 0 0.5rem 0; font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+        .phase-list { padding: 1rem; display: flex; flex-direction: column; gap: 1.5rem; }
+
+        .phase-card {
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            background: var(--bg-white);
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .phase-header {
+            background: #f3f4f6;
+            padding: 0.75rem;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+            gap: 0.5rem;
+        }
+
+        .phase-title-input {
+            background: transparent;
+            border: none;
+            font-weight: 600;
+            font-size: 0.95rem;
+            flex: 1;
+        }
+
+        input[type="color"] {
+            padding: 0; border: none; width: 24px; height: 24px; cursor: pointer; background: none;
+        }
+        
+        .btn-icon { padding: 0.25rem; border: none; background: transparent; color: var(--text-muted); cursor: pointer; }
+        .btn-icon:hover { color: var(--danger); }
+
+        .task-list { padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+
+        .task-item {
+            border: 1px solid var(--border);
+            border-radius: 0.25rem;
+            padding: 0.75rem;
+            background: #fff;
+            position: relative;
+        }
+
+        .task-row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+        .task-row:last-child { margin-bottom: 0; }
+
+        .form-group { flex: 1; display: flex; flex-direction: column; gap: 0.25rem; }
+        .form-group label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        
+        input[type="text"], input[type="number"] {
+            padding: 0.35rem;
+            border: 1px solid var(--border);
+            border-radius: 0.25rem;
+            font-size: 0.85rem;
+            width: 100%;
+        }
+
+        .task-header { display: flex; justify-content: space-between; margin-bottom: 0.5rem; align-items: center;}
+        .task-id-badge { font-size: 0.7rem; background: var(--border); padding: 2px 6px; border-radius: 4px; color: var(--text-muted); }
+
+        .checkbox-label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; cursor: pointer; }
+
+        /* Preview Area */
+        .preview-area {
+            flex: 1;
+            padding: 2rem;
+            background: #f8fafc;
+            overflow: auto;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        #chart-container {
+            background: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            border-radius: 0.5rem;
+            padding: 1rem;
+            overflow: auto;
+            max-width: 100%;
+        }
+
+        /* Tooltip */
+        #tooltip {
+            position: fixed;
+            background: rgba(31, 41, 55, 0.95);
+            color: white;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.375rem;
+            font-size: 0.8rem;
+            pointer-events: none;
+            display: none;
+            z-index: 100;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        /* Modals & Toasts */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            display: none; justify-content: center; align-items: center; z-index: 200;
+        }
+        .modal-box {
+            background: white; padding: 2rem; border-radius: 0.5rem; width: 400px; max-width: 90%;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        .modal-title { font-weight: bold; font-size: 1.1rem; margin-bottom: 1rem; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1.5rem; }
+        
+        .toast {
+            position: fixed; bottom: 2rem; right: 2rem;
+            background: #333; color: white; padding: 1rem 2rem;
+            border-radius: 0.375rem; z-index: 300;
+            opacity: 0; transition: opacity 0.3s; pointer-events: none;
+        }
+        .toast.visible { opacity: 1; }
+
+        /* SVG Styles (Internal for Export) */
+        svg { font-family: sans-serif; }
+        .grid-line { stroke: #e5e7eb; stroke-width: 1; stroke-dasharray: 4; }
+        .week-label { fill: #6b7280; text-anchor: middle; }
+        .phase-bg { fill: #f9fafb; }
+        .phase-label { font-weight: bold; fill: #374151; dominant-baseline: middle; }
+        .task-bar { rx: 4; ry: 4; cursor: pointer; transition: opacity 0.2s; }
+        .task-bar:hover { opacity: 0.8; }
+        .task-bar.critical { fill: #ef4444 !important; } /* Critical always red */
+        .task-text { text-anchor: start; dominant-baseline: middle; pointer-events: none; font-weight: 500; }
+        .task-text.outside { fill: #374151; }
+        .dependency-line { stroke: #9ca3af; stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+
+        @media (max-width: 768px) {
+            .app-container { flex-direction: column; }
+            .sidebar { width: 100%; height: 50%; border-right: none; border-bottom: 1px solid var(--border); }
+            .preview-area { height: 50%; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Gantt Builder</h1>
+    <div class="btn-group">
+        <!-- Project Mgmt -->
+        <button class="secondary" onclick="app.triggerLoad()">📂 Load Project</button>
+        <button class="secondary" onclick="app.saveProject()">💾 Save Project</button>
+        <!-- Data -->
+        <button onclick="app.loadSampleData()">Load Sample</button>
+        <button class="danger" onclick="app.promptClear()">Clear</button>
+        <!-- Export -->
+        <button class="primary" onclick="app.exportPNG()">PNG</button>
+        <button class="primary" onclick="app.exportSVG()">SVG</button>
+    </div>
+</header>
+
+<!-- Hidden File Input for Loading -->
+<input type="file" id="file-input" accept=".json" style="display: none;" onchange="app.loadProject(this)">
+
+<div class="app-container">
+    <!-- Left Sidebar: Inputs -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <div class="settings-card">
+                <h3>Chart Settings</h3>
+                <div class="task-row">
+                    <div class="form-group">
+                        <label>Period Label</label>
+                        <input type="text" id="setting-period" value="W" maxlength="5" oninput="app.updateSetting('periodLabel', this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label>Duration Color</label>
+                        <input type="color" id="setting-color" value="#ffffff" onchange="app.updateSetting('durationColor', this.value)" style="width:100%; height:30px; padding:0; border:none">
+                    </div>
+                </div>
+                <div class="task-row">
+                    <div class="form-group">
+                        <label>Font Size (px)</label>
+                        <input type="number" id="setting-font-size" value="11" min="8" max="24" onchange="app.updateSetting('fontSize', parseInt(this.value))">
+                    </div>
+                    <div class="form-group">
+                        <label>Chart Width (px) (0=Auto)</label>
+                        <input type="number" id="setting-total-width" value="0" min="0" onchange="app.updateSetting('totalWidth', parseInt(this.value))">
+                    </div>
+                </div>
+                <div class="task-row">
+                     <label class="checkbox-label">
+                        <input type="checkbox" id="setting-show-dur" checked onchange="app.updateSetting('showDuration', this.checked)">
+                        Show Duration Text
+                    </label>
+                </div>
+            </div>
+            <button class="primary" style="width: 100%" onclick="app.addPhase()">+ Add New Phase</button>
+        </div>
+        <div id="phase-list" class="phase-list">
+            <!-- Dynamic Content -->
+        </div>
+    </div>
+
+    <!-- Right Area: Preview -->
+    <div class="preview-area">
+        <div id="chart-container">
+            <div style="text-align: center; color: #9ca3af; padding: 2rem;">
+                Add phases and tasks to generate the chart.
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="tooltip"></div>
+
+<!-- Custom Modal -->
+<div id="confirmModal" class="modal-overlay">
+    <div class="modal-box">
+        <div class="modal-title" id="modalTitle">Confirm Action</div>
+        <p id="modalMessage">Are you sure?</p>
+        <div class="modal-actions">
+            <button onclick="app.closeModal()">Cancel</button>
+            <button class="danger" id="modalConfirmBtn">Confirm</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Notification -->
+<div id="toast" class="toast">Action Completed</div>
+
+<script>
+const app = (() => {
+    // State
+    let data = {
+        phases: []
+    };
+    
+    // Global Settings
+    let settings = {
+        periodLabel: 'W',
+        showDuration: true,
+        durationColor: '#ffffff',
+        fontSize: 11,
+        totalWidth: 0 // 0 means auto
+    };
+
+    // Config
+    const config = {
+        cellWidth: 40, rowHeight: 40, headerHeight: 40, 
+        sidebarWidth: 300,
+        barPadding: 8,
+        defaultColors: ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b']
+    };
+
+    let globalTaskIdCounter = 1;
+    let modalCallback = null;
+
+    // --- UI Utilities ---
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('visible');
+        setTimeout(() => t.classList.remove('visible'), 3000);
+    }
+
+    function showModal(title, msg, callback) {
+        document.getElementById('modalTitle').textContent = title;
+        document.getElementById('modalMessage').textContent = msg;
+        modalCallback = callback;
+        document.getElementById('confirmModal').style.display = 'flex';
+    }
+
+    function closeModal() {
+        document.getElementById('confirmModal').style.display = 'none';
+        modalCallback = null;
+    }
+
+    function truncate(str, max) {
+        return str.length > max ? str.substr(0, max - 1) + '...' : str;
+    }
+
+    document.getElementById('modalConfirmBtn').onclick = () => {
+        if (modalCallback) modalCallback();
+        closeModal();
+    };
+
+    // --- Data Management ---
+
+    function generateId() { return Math.random().toString(36).substr(2, 9); }
+    
+    function updateSetting(key, value) {
+        settings[key] = value;
+        renderChart();
+    }
+
+    function addPhase() {
+        const colorIndex = data.phases.length % config.defaultColors.length;
+        data.phases.push({
+            id: generateId(),
+            name: `Phase ${data.phases.length + 1}`,
+            color: config.defaultColors[colorIndex],
+            tasks: []
+        });
+        renderInputs();
+        renderChart();
+    }
+
+    function promptDeletePhase(phaseId) {
+        showModal("Delete Phase", "Delete this phase and all its tasks?", () => {
+            data.phases = data.phases.filter(p => p.id !== phaseId);
+            renderInputs();
+            renderChart();
+            showToast("Phase deleted");
+        });
+    }
+
+    function updatePhaseName(id, name) {
+        const phase = data.phases.find(p => p.id === id);
+        if (phase) { phase.name = name; renderChart(); }
+    }
+
+    function updatePhaseColor(id, color) {
+        const phase = data.phases.find(p => p.id === id);
+        if (phase) { phase.color = color; renderChart(); }
+    }
+
+    function addTask(phaseId) {
+        const phase = data.phases.find(p => p.id === phaseId);
+        if (phase) {
+            phase.tasks.push({
+                id: globalTaskIdCounter++, name: "New Task", start: 1, duration: 2, critical: false, dependencies: ""
+            });
+            renderInputs();
+            renderChart();
+        }
+    }
+
+    function deleteTask(phaseId, taskId) {
+        const phase = data.phases.find(p => p.id === phaseId);
+        if (phase) {
+            phase.tasks = phase.tasks.filter(t => t.id !== taskId);
+            renderInputs();
+            renderChart();
+        }
+    }
+
+    function updateTask(phaseId, taskId, field, value) {
+        const phase = data.phases.find(p => p.id === phaseId);
+        if (phase) {
+            const task = phase.tasks.find(t => t.id === taskId);
+            if (task) {
+                if (field === 'start' || field === 'duration') task[field] = parseInt(value) || 0;
+                else if (field === 'critical') task[field] = value;
+                else task[field] = value;
+                renderChart();
+            }
+        }
+    }
+
+    function promptClear() {
+        showModal("Clear All Data", "This cannot be undone.", () => {
+            data.phases = []; globalTaskIdCounter = 1;
+            renderInputs(); renderChart(); showToast("All data cleared");
+        });
+    }
+
+    function loadSampleData() {
+        data.phases = [
+            {
+                id: generateId(), name: "Planning Phase", color: config.defaultColors[0],
+                tasks: [
+                    { id: 1, name: "Requirements gathering and analysis", start: 1, duration: 2, critical: true, dependencies: "" },
+                    { id: 2, name: "Resource allocation strategy", start: 2, duration: 1, critical: false, dependencies: "1" }
+                ]
+            },
+            {
+                id: generateId(), name: "Development Phase", color: config.defaultColors[1],
+                tasks: [
+                    { id: 3, name: "Database Schema Design & Setup", start: 3, duration: 3, critical: true, dependencies: "1" },
+                    { id: 4, name: "REST API Development", start: 5, duration: 4, critical: true, dependencies: "3" },
+                    { id: 5, name: "Frontend User Interface Implementation", start: 6, duration: 5, critical: false, dependencies: "2,3" }
+                ]
+            },
+            {
+                id: generateId(), name: "Testing Phase", color: config.defaultColors[2],
+                tasks: [
+                    { id: 6, name: "Integration Testing", start: 11, duration: 2, critical: false, dependencies: "4,5" },
+                    { id: 7, name: "Final User Acceptance Review", start: 13, duration: 1, critical: true, dependencies: "6" }
+                ]
+            }
+        ];
+        globalTaskIdCounter = 8;
+        
+        // Reset settings
+        settings.periodLabel = 'W';
+        settings.showDuration = true;
+        settings.durationColor = '#ffffff';
+        settings.fontSize = 11;
+        settings.totalWidth = 0;
+
+        updateSettingsUI();
+        renderInputs();
+        renderChart();
+        showToast("Sample data loaded");
+    }
+
+    function updateSettingsUI() {
+        document.getElementById('setting-period').value = settings.periodLabel || 'W';
+        document.getElementById('setting-show-dur').checked = settings.showDuration;
+        document.getElementById('setting-color').value = settings.durationColor || '#ffffff';
+        document.getElementById('setting-font-size').value = settings.fontSize || 11;
+        document.getElementById('setting-total-width').value = settings.totalWidth || 0;
+    }
+
+    // --- Project Persistence ---
+
+    function saveProject() {
+        const project = {
+            version: 1,
+            data: data,
+            settings: settings,
+            globalTaskIdCounter: globalTaskIdCounter
+        };
+        const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "gantt_project.json";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast("Project saved");
+    }
+
+    function triggerLoad() {
+        document.getElementById('file-input').click();
+    }
+
+    function loadProject(input) {
+        const file = input.files[0];
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const project = JSON.parse(e.target.result);
+                if (project.data && project.settings) {
+                    data = project.data;
+                    settings = project.settings;
+                    // Default new settings if old file loaded
+                    if (!settings.fontSize) settings.fontSize = 11;
+                    if (settings.totalWidth === undefined) settings.totalWidth = 0;
+
+                    globalTaskIdCounter = project.globalTaskIdCounter || 100;
+                    
+                    updateSettingsUI();
+                    
+                    renderInputs();
+                    renderChart();
+                    showToast("Project loaded");
+                } else {
+                    showToast("Invalid project file");
+                }
+            } catch (err) {
+                console.error(err);
+                showToast("Error parsing file");
+            }
+            input.value = ''; // Reset input
+        };
+        reader.readAsText(file);
+    }
+
+    // --- DOM Rendering (Inputs) ---
+
+    function renderInputs() {
+        const container = document.getElementById('phase-list');
+        container.innerHTML = '';
+
+        data.phases.forEach(phase => {
+            const phaseEl = document.createElement('div');
+            phaseEl.className = 'phase-card';
+            
+            let tasksHtml = '';
+            phase.tasks.forEach(task => {
+                tasksHtml += `
+                    <div class="task-item">
+                        <div class="task-header">
+                            <span class="task-id-badge">ID: ${task.id}</span>
+                            <button class="btn-icon" onclick="app.deleteTask('${phase.id}', ${task.id})">&times;</button>
+                        </div>
+                        <div class="task-row">
+                            <div class="form-group" style="flex:2">
+                                <label>Task Name</label>
+                                <input type="text" value="${task.name}" oninput="app.updateTask('${phase.id}', ${task.id}, 'name', this.value)">
+                            </div>
+                        </div>
+                        <div class="task-row">
+                            <div class="form-group">
+                                <label>Start (${settings.periodLabel})</label>
+                                <input type="number" min="1" value="${task.start}" onchange="app.updateTask('${phase.id}', ${task.id}, 'start', this.value)">
+                            </div>
+                            <div class="form-group">
+                                <label>Dur (${settings.periodLabel}s)</label>
+                                <input type="number" min="1" value="${task.duration}" onchange="app.updateTask('${phase.id}', ${task.id}, 'duration', this.value)">
+                            </div>
+                        </div>
+                        <div class="task-row">
+                            <div class="form-group">
+                                <label>Dep IDs</label>
+                                <input type="text" value="${task.dependencies}" placeholder="e.g. 1, 3" onchange="app.updateTask('${phase.id}', ${task.id}, 'dependencies', this.value)">
+                            </div>
+                        </div>
+                         <div class="task-row">
+                            <label class="checkbox-label">
+                                <input type="checkbox" ${task.critical ? 'checked' : ''} onchange="app.updateTask('${phase.id}', ${task.id}, 'critical', this.checked)">
+                                Critical Path
+                            </label>
+                        </div>
+                    </div>
+                `;
+            });
+
+            phaseEl.innerHTML = `
+                <div class="phase-header">
+                    <input type="color" value="${phase.color}" onchange="app.updatePhaseColor('${phase.id}', this.value)" title="Phase Color">
+                    <input class="phase-title-input" value="${phase.name}" oninput="app.updatePhaseName('${phase.id}', this.value)">
+                    <button class="btn-icon" onclick="app.promptDeletePhase('${phase.id}')" title="Delete Phase">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                    </button>
+                </div>
+                <div class="task-list">
+                    ${tasksHtml}
+                    <button style="width:100%; border-style:dashed; color:var(--text-muted)" onclick="app.addTask('${phase.id}')">+ Add Task</button>
+                </div>
+            `;
+            container.appendChild(phaseEl);
+        });
+    }
+
+    // --- SVG Rendering ---
+
+    function renderChart() {
+        const container = document.getElementById('chart-container');
+        let maxWeek = 0, totalTasks = 0, taskMap = new Map();
+
+        data.phases.forEach(phase => {
+            phase.tasks.forEach(task => {
+                maxWeek = Math.max(maxWeek, task.start + task.duration);
+                totalTasks++;
+            });
+        });
+
+        maxWeek = Math.max(maxWeek, 10);
+        const totalWeeks = maxWeek + 1;
+        
+        // --- Width Calculation ---
+        let currentCellWidth = config.cellWidth;
+        if (settings.totalWidth > config.sidebarWidth) {
+            if (totalWeeks > 0) {
+                currentCellWidth = (settings.totalWidth - config.sidebarWidth) / totalWeeks;
+            }
+        }
+
+        const width = config.sidebarWidth + (totalWeeks * currentCellWidth);
+        const height = config.headerHeight + (totalTasks * config.rowHeight) + (data.phases.length * 30);
+
+        if (totalTasks === 0 && data.phases.length === 0) {
+            container.innerHTML = '<div style="text-align: center; color: #9ca3af; padding: 2rem;">Add phases and tasks to generate the chart.</div>';
+            return;
+        }
+
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("width", width); svg.setAttribute("height", height);
+        svg.setAttribute("viewBox", `0 0 ${width} ${height}`); svg.style.backgroundColor = "white";
+
+        // Defs for arrow
+        const defs = document.createElementNS(svgNS, "defs");
+        const marker = document.createElementNS(svgNS, "marker");
+        marker.setAttribute("id", "arrowhead"); 
+        marker.setAttribute("markerWidth", "10"); 
+        marker.setAttribute("markerHeight", "7");
+        marker.setAttribute("refX", "10"); // Moved to tip
+        marker.setAttribute("refY", "3.5"); 
+        marker.setAttribute("orient", "auto");
+        const polygon = document.createElementNS(svgNS, "polygon");
+        polygon.setAttribute("points", "0 0, 10 3.5, 0 7"); 
+        polygon.setAttribute("fill", "#9ca3af");
+        marker.appendChild(polygon); 
+        defs.appendChild(marker); 
+        svg.appendChild(defs);
+
+        // Create Layer Groups in correct order
+        const g = document.createElementNS(svgNS, "g"); svg.appendChild(g);
+        const gridGroup = document.createElementNS(svgNS, "g"); g.appendChild(gridGroup);
+        const phaseBgGroup = document.createElementNS(svgNS, "g"); g.appendChild(phaseBgGroup);
+        const linkGroup = document.createElementNS(svgNS, "g"); g.appendChild(linkGroup); // Links before tasks
+        const taskGroup = document.createElementNS(svgNS, "g"); g.appendChild(taskGroup);
+
+        // 1. Grid & Header
+        const headerBg = document.createElementNS(svgNS, "rect");
+        headerBg.setAttribute("x", 0); headerBg.setAttribute("y", 0);
+        headerBg.setAttribute("width", width); headerBg.setAttribute("height", config.headerHeight);
+        headerBg.setAttribute("fill", "#f3f4f6"); gridGroup.appendChild(headerBg);
+
+        for (let i = 0; i <= totalWeeks; i++) {
+            const x = config.sidebarWidth + (i * currentCellWidth);
+            const line = document.createElementNS(svgNS, "line");
+            line.setAttribute("x1", x); line.setAttribute("y1", 0);
+            line.setAttribute("x2", x); line.setAttribute("y2", height);
+            line.setAttribute("class", "grid-line"); gridGroup.appendChild(line);
+            if (i > 0) {
+                const text = document.createElementNS(svgNS, "text");
+                text.setAttribute("x", x - (currentCellWidth/2)); text.setAttribute("y", config.headerHeight / 2 + 4);
+                text.setAttribute("class", "week-label"); 
+                text.setAttribute("style", `font-size: ${Math.max(8, settings.fontSize - 1)}px`);
+                // Use Custom Period Label
+                text.textContent = `${settings.periodLabel}${i}`;
+                gridGroup.appendChild(text);
+            }
+        }
+
+        // 2. Phases & Tasks (Populate groups and map)
+        let currentY = config.headerHeight;
+        data.phases.forEach(phase => {
+            const phaseH = 25;
+            // Phase BG into phaseBgGroup
+            const phaseRect = document.createElementNS(svgNS, "rect");
+            phaseRect.setAttribute("x", 0); phaseRect.setAttribute("y", currentY);
+            phaseRect.setAttribute("width", width); phaseRect.setAttribute("height", phaseH);
+            phaseRect.setAttribute("class", "phase-bg"); phaseBgGroup.appendChild(phaseRect);
+
+            // Phase Label into taskGroup (so it's on top)
+            const phaseText = document.createElementNS(svgNS, "text");
+            phaseText.setAttribute("x", 10); phaseText.setAttribute("y", currentY + (phaseH/2));
+            phaseText.setAttribute("class", "phase-label"); 
+            phaseText.setAttribute("style", `font-size: ${settings.fontSize + 1}px`);
+            // Increased truncation to 45 chars
+            phaseText.textContent = truncate(phase.name.toUpperCase(), 45);
+            taskGroup.appendChild(phaseText);
+            currentY += phaseH;
+
+            phase.tasks.forEach(task => {
+                // Task Label - Truncated - Increased to 40 chars
+                const label = document.createElementNS(svgNS, "text");
+                label.setAttribute("x", 10); label.setAttribute("y", currentY + (config.rowHeight/2));
+                label.setAttribute("class", "phase-label"); 
+                // Apply font size to task labels
+                label.setAttribute("style", `font-weight: normal; font-size: ${settings.fontSize}px`);
+                label.textContent = `${task.id}: ${truncate(task.name, 40)}`; 
+                taskGroup.appendChild(label);
+
+                // Task Bar
+                const barStart = config.sidebarWidth + ((task.start - 1) * currentCellWidth);
+                const barWidth = task.duration * currentCellWidth;
+                const barY = currentY + config.barPadding;
+                const barH = config.rowHeight - (config.barPadding * 2);
+
+                const rect = document.createElementNS(svgNS, "rect");
+                rect.setAttribute("x", barStart); rect.setAttribute("y", barY);
+                rect.setAttribute("width", barWidth); rect.setAttribute("height", barH);
+                rect.setAttribute("class", `task-bar ${task.critical ? 'critical' : ''}`);
+                // Set phase color if not critical
+                if (!task.critical) rect.setAttribute("fill", phase.color);
+                
+                rect.addEventListener('mousemove', (e) => showTooltip(e, task));
+                rect.addEventListener('mouseleave', hideTooltip);
+                taskGroup.appendChild(rect);
+
+                // Task Text
+                if (settings.showDuration) {
+                    const text = document.createElementNS(svgNS, "text");
+                    text.setAttribute("y", barY + (barH/2) + 1);
+                    text.setAttribute("fill", settings.durationColor); // Use Custom Color
+                    // Apply font size
+                    let textStyle = `font-size: ${settings.fontSize}px;`;
+
+                    // Simple check for "fits inside"
+                    // Approximate char width is half fontSize
+                    const approxTextWidth = (task.duration.toString().length + settings.periodLabel.length) * (settings.fontSize * 0.6);
+
+                    if (barWidth > approxTextWidth + 10) {
+                        text.setAttribute("x", barStart + 5); 
+                        text.setAttribute("class", "task-text");
+                    } else {
+                        text.setAttribute("x", barStart + barWidth + 5); 
+                        text.setAttribute("class", "task-text outside");
+                        text.setAttribute("fill", "#374151"); // Force dark color if outside
+                    }
+                    text.setAttribute("style", textStyle);
+                    
+                    // Use Custom Period Label
+                    text.textContent = `${task.duration}${settings.periodLabel.toLowerCase()}`; 
+                    taskGroup.appendChild(text);
+                }
+
+                taskMap.set(task.id.toString(), { xStart: barStart, xEnd: barStart + barWidth, y: barY + (barH/2) });
+                currentY += config.rowHeight;
+            });
+        });
+
+        // 3. Dependencies (into linkGroup)
+        data.phases.forEach(phase => {
+            phase.tasks.forEach(task => {
+                if (!task.dependencies) return;
+                const target = taskMap.get(task.id.toString());
+                if (!target) return;
+                task.dependencies.toString().split(',').map(s => s.trim()).forEach(depId => {
+                    const source = taskMap.get(depId);
+                    if (source) {
+                        const path = document.createElementNS(svgNS, "path");
+                        const sx = source.xEnd, sy = source.y, ex = target.xStart, ey = target.y;
+                        // Increased curvature for smoother lines
+                        const cx1 = sx + 40, cy1 = sy, cx2 = ex - 40, cy2 = ey;
+                        path.setAttribute("d", `M ${sx} ${sy} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${ex} ${ey}`);
+                        path.setAttribute("class", "dependency-line");
+                        linkGroup.appendChild(path);
+                    }
+                });
+            });
+        });
+
+        container.innerHTML = ''; container.appendChild(svg);
+    }
+
+    // --- Interaction & Export ---
+    function showTooltip(e, task) {
+        const tooltip = document.getElementById('tooltip');
+        tooltip.style.display = 'block'; tooltip.style.left = e.pageX + 10 + 'px'; tooltip.style.top = e.pageY + 10 + 'px';
+        tooltip.innerHTML = `<strong>${task.name}</strong><br>Start: ${settings.periodLabel}${task.start}, Dur: ${task.duration}${settings.periodLabel.toLowerCase()}<br>Critical: ${task.critical ? 'Yes' : 'No'}`;
+    }
+    function hideTooltip() { document.getElementById('tooltip').style.display = 'none'; }
+
+    function getSVGString(svgNode) {
+        const style = document.querySelector('style').cloneNode(true);
+        svgNode.prepend(style);
+        const svgString = new XMLSerializer().serializeToString(svgNode);
+        style.remove(); return svgString;
+    }
+
+    function exportSVG() {
+        const svg = document.querySelector('#chart-container svg');
+        if (!svg) { showToast('No chart to export'); return; }
+        const url = URL.createObjectURL(new Blob([getSVGString(svg)], { type: "image/svg+xml;charset=utf-8" }));
+        const link = document.createElement("a"); link.href = url; link.download = "gantt_chart.svg";
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        showToast('SVG Downloaded');
+    }
+
+    function exportPNG() {
+        const svg = document.querySelector('#chart-container svg');
+        if (!svg) { showToast('No chart to export'); return; }
+        const img = new Image(); img.crossOrigin = "Anonymous";
+        const url = URL.createObjectURL(new Blob([getSVGString(svg)], {type: 'image/svg+xml;charset=utf-8'}));
+        img.onload = function() {
+            const canvas = document.createElement("canvas");
+            canvas.width = svg.getAttribute("width"); canvas.height = svg.getAttribute("height");
+            const ctx = canvas.getContext("2d"); ctx.fillStyle = "white"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0);
+            const link = document.createElement("a"); link.href = canvas.toDataURL("image/png");
+            link.download = "gantt_chart.png"; document.body.appendChild(link); link.click(); document.body.removeChild(link);
+            URL.revokeObjectURL(url); showToast('PNG Downloaded');
+        };
+        img.onerror = () => showToast('Error creating PNG'); img.src = url;
+    }
+
+    return {
+        addPhase, promptDeletePhase, updatePhaseName, updatePhaseColor,
+        addTask, deleteTask, updateTask, loadSampleData, promptClear,
+        exportSVG, exportPNG, closeModal, updateSetting,
+        saveProject, triggerLoad, loadProject
+    };
+})();
+
+app.loadSampleData();
+</script>
+</body>
+</html>

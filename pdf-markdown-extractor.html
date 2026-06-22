@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF to Markdown Extractor</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Updated Tesseract.js library -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            text-align: center;
+            padding: 30px 20px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            padding: 30px;
+        }
+
+        .upload-section {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .upload-area {
+            border: 3px dashed #4facfe;
+            border-radius: 15px;
+            padding: 50px 20px;
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            background: linear-gradient(135deg, rgba(79, 172, 254, 0.05) 0%, rgba(0, 242, 254, 0.05) 100%);
+        }
+
+        .upload-area:hover {
+            border-color: #00f2fe;
+            background: linear-gradient(135deg, rgba(79, 172, 254, 0.1) 0%, rgba(0, 242, 254, 0.1) 100%);
+            transform: translateY(-2px);
+        }
+
+        .upload-area.dragover {
+            border-color: #00f2fe;
+            background: linear-gradient(135deg, rgba(79, 172, 254, 0.15) 0%, rgba(0, 242, 254, 0.15) 100%);
+        }
+
+        .upload-icon {
+            font-size: 4rem;
+            color: #4facfe;
+            margin-bottom: 20px;
+        }
+
+        .upload-text {
+            font-size: 1.3rem;
+            color: #333;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .upload-subtext {
+            color: #666;
+            font-size: 1rem;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 50px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(79, 172, 254, 0.3);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(79, 172, 254, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .processing {
+            text-align: center;
+            padding: 30px;
+            display: none;
+        }
+
+        .processing-steps {
+            margin-top: 20px;
+        }
+
+        .step {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 10px 0;
+            opacity: 0.3;
+            transition: opacity 0.3s ease;
+        }
+
+        .step.active {
+            opacity: 1;
+        }
+
+        .step.completed {
+            opacity: 0.7;
+            color: #28a745;
+        }
+
+        .step-icon {
+            margin-right: 10px;
+            font-size: 1.2em;
+        }
+
+        .ocr-toggle {
+            margin: 20px 0;
+            text-align: center;
+        }
+
+        .toggle-container {
+            display: inline-flex;
+            align-items: center;
+            gap: 15px;
+            background: rgba(79, 172, 254, 0.1);
+            padding: 15px 25px;
+            border-radius: 50px;
+            border: 2px solid rgba(79, 172, 254, 0.2);
+        }
+
+        .toggle-switch {
+            position: relative;
+            width: 60px;
+            height: 30px;
+            background: #ccc;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: background 0.3s ease;
+        }
+
+        .toggle-switch.active {
+            background: #4facfe;
+        }
+
+        .toggle-slider {
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 24px;
+            height: 24px;
+            background: white;
+            border-radius: 50%;
+            transition: transform 0.3s ease;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .toggle-switch.active .toggle-slider {
+            transform: translateX(30px);
+        }
+
+        .toggle-label {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .progress-container {
+            width: 100%;
+            max-width: 400px;
+            margin: 20px auto;
+            background: rgba(79, 172, 254, 0.1);
+            border-radius: 10px;
+            overflow: hidden;
+            display: none;
+        }
+
+        .progress-bar {
+            height: 8px;
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            border-radius: 10px;
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+
+        .progress-text {
+            text-align: center;
+            margin-top: 10px;
+            font-size: 0.9em;
+            color: #666;
+        }
+
+        .spinner {
+            border: 4px solid rgba(79, 172, 254, 0.1);
+            border-left: 4px solid #4facfe;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .results-section {
+            display: none;
+            margin-top: 30px;
+        }
+
+        .output-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .output-panel {
+            background: #f8f9fa;
+            border-radius: 15px;
+            overflow: hidden;
+            border: 1px solid #e9ecef;
+        }
+
+        .panel-header {
+            background: linear-gradient(135deg, #495057 0%, #6c757d 100%);
+            color: white;
+            padding: 15px 20px;
+            font-weight: 600;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .copy-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .copy-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .panel-content {
+            padding: 0;
+            height: 400px;
+            overflow-y: auto;
+        }
+
+        #markdownOutput, #previewOutput {
+            width: 100%;
+            height: 100%;
+            border: none;
+            padding: 20px;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            resize: none;
+            background: #f8f9fa;
+        }
+
+        #previewOutput {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: white;
+        }
+
+        #previewOutput h1, #previewOutput h2, #previewOutput h3 {
+            color: #333;
+            margin: 1em 0 0.5em 0;
+        }
+
+        #previewOutput p {
+            margin: 0.5em 0;
+            color: #555;
+        }
+
+        #previewOutput ul, #previewOutput ol {
+            margin: 0.5em 0;
+            padding-left: 2em;
+        }
+
+        #previewOutput blockquote {
+            border-left: 4px solid #4facfe;
+            margin: 1em 0;
+            padding-left: 1em;
+            color: #666;
+        }
+
+        #previewOutput code {
+            background: #f1f3f4;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            background: linear-gradient(135deg, rgba(79, 172, 254, 0.05) 0%, rgba(0, 242, 254, 0.05) 100%);
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #4facfe;
+        }
+
+        .stat-label {
+            font-size: 0.9rem;
+            color: #666;
+            margin-top: 5px;
+        }
+
+        @media (max-width: 768px) {
+            .output-container {
+                grid-template-columns: 1fr;
+            }
+            
+            .header h1 {
+                font-size: 2rem;
+            }
+            
+            .stats {
+                flex-direction: column;
+                gap: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📄 PDF to Markdown</h1>
+            <p>Extract and convert your PDF documents to formatted markdown</p>
+        </div>
+
+        <div class="main-content">
+            <div class="upload-section">
+                <div class="ocr-toggle">
+                    <div class="toggle-container">
+                        <span class="toggle-label">🤖 Enable OCR for scanned PDFs</span>
+                        <div class="toggle-switch" id="ocrToggle" onclick="toggleOCR()">
+                            <div class="toggle-slider"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-icon">📁</div>
+                    <div class="upload-text">Drop your PDF file here</div>
+                    <div class="upload-subtext">or click to browse • Supports text and image-based PDFs</div>
+                </div>
+                <input type="file" id="fileInput" accept=".pdf" />
+                <button class="btn" onclick="document.getElementById('fileInput').click()">
+                    Select PDF File
+                </button>
+            </div>
+
+            <div class="processing" id="processingSection">
+                <div class="spinner"></div>
+                <div id="processingText">Processing your PDF...</div>
+                <div class="progress-container" id="progressContainer">
+                    <div class="progress-bar" id="progressBar"></div>
+                    <div class="progress-text" id="progressText">Initializing...</div>
+                </div>
+                <div class="processing-steps" id="processingSteps">
+                    <div class="step" id="step1">
+                        <span class="step-icon">📄</span>
+                        <span>Loading PDF</span>
+                    </div>
+                    <div class="step" id="step2">
+                        <span class="step-icon">🔍</span>
+                        <span>Extracting text</span>
+                    </div>
+                    <div class="step" id="step3">
+                        <span class="step-icon">🖼️</span>
+                        <span>Processing images (OCR)</span>
+                    </div>
+                    <div class="step" id="step4">
+                        <span class="step-icon">✨</span>
+                        <span>Formatting markdown</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="results-section" id="resultsSection">
+                <div class="stats" id="statsSection">
+                    <div class="stat-item">
+                        <div class="stat-number" id="pageCount">0</div>
+                        <div class="stat-label">Pages</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" id="wordCount">0</div>
+                        <div class="stat-label">Words</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number" id="charCount">0</div>
+                        <div class="stat-label">Characters</div>
+                    </div>
+                </div>
+
+                <div class="output-container">
+                    <div class="output-panel">
+                        <div class="panel-header">
+                            <span>Markdown Output</span>
+                            <button class="copy-btn" onclick="copyMarkdown()">Copy</button>
+                        </div>
+                        <div class="panel-content">
+                            <textarea id="markdownOutput" readonly></textarea>
+                        </div>
+                    </div>
+
+                    <div class="output-panel">
+                        <div class="panel-header">
+                            <span>Preview</span>
+                            <button class="copy-btn" onclick="downloadMarkdown()">Download</button>
+                        </div>
+                        <div class="panel-content">
+                            <div id="previewOutput"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Set up PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        let extractedMarkdown = '';
+        let ocrEnabled = false;
+
+        // File input and drag-drop setup
+        const fileInput = document.getElementById('fileInput');
+        const uploadArea = document.getElementById('uploadArea');
+        const processingSection = document.getElementById('processingSection');
+        const resultsSection = document.getElementById('resultsSection');
+
+        function toggleOCR() {
+            const toggle = document.getElementById('ocrToggle');
+            ocrEnabled = !ocrEnabled;
+            toggle.classList.toggle('active', ocrEnabled);
+        }
+
+        function updateProcessingStep(stepNumber, status = 'active') {
+            // Reset all steps
+            for (let i = 1; i <= 4; i++) {
+                const step = document.getElementById(`step${i}`);
+                step.classList.remove('active', 'completed');
+                if (i < stepNumber) {
+                    step.classList.add('completed');
+                } else if (i === stepNumber && status === 'active') {
+                    step.classList.add('active');
+                }
+            }
+        }
+
+        function updateProgress(percent, text = '') {
+            const progressBar = document.getElementById('progressBar');
+            const progressText = document.getElementById('progressText');
+            const progressContainer = document.getElementById('progressContainer');
+            
+            if (percent > 0) {
+                progressContainer.style.display = 'block';
+                progressBar.style.width = percent + '%';
+                if (text) progressText.textContent = text;
+            } else {
+                progressContainer.style.display = 'none';
+            }
+        }
+
+        uploadArea.addEventListener('click', () => fileInput.click());
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0 && files[0].type === 'application/pdf') {
+                processPDF(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                processPDF(e.target.files[0]);
+            }
+        });
+
+        async function processPDF(file) {
+            processingSection.style.display = 'block';
+            resultsSection.style.display = 'none';
+            updateProcessingStep(1);
+            updateProgress(5, 'Loading PDF...');
+
+            try {
+                // Validate file size
+                if (file.size < 100) {
+                    throw new Error('PDF file appears to be corrupted or empty (file too small)');
+                }
+
+                if (file.size > 50 * 1024 * 1024) { // 50MB limit
+                    throw new Error('PDF file is too large (maximum 50MB supported)');
+                }
+
+                const arrayBuffer = await file.arrayBuffer();
+                
+                // Validate PDF header
+                const headerBytes = new Uint8Array(arrayBuffer.slice(0, 5));
+                const headerStr = String.fromCharCode.apply(null, headerBytes);
+                if (!headerStr.startsWith('%PDF')) {
+                    throw new Error('Invalid PDF file - missing PDF header');
+                }
+
+                updateProgress(15, 'PDF loaded successfully');
+                const pdf = await pdfjsLib.getDocument({
+                    data: arrayBuffer,
+                    verbosity: 0 // Reduce console noise
+                }).promise;
+                
+                updateProcessingStep(2);
+                updateProgress(20, 'Analyzing document structure...');
+
+                let fullText = '';
+                let pageCount = pdf.numPages;
+                let totalTextItems = 0;
+                let pagesNeedingOCR = [];
+
+                console.log(`Processing PDF with ${pageCount} pages...`);
+
+                // First pass: extract text and identify pages needing OCR
+                for (let i = 1; i <= pageCount; i++) {
+                    updateProgress(20 + (i / pageCount) * 30, `Extracting text from page ${i}/${pageCount}...`);
+                    
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    totalTextItems += textContent.items.length;
+                    
+                    let pageText = '';
+                    let lastY = null;
+                    let lastFontSize = null;
+                    let lineBuffer = '';
+                    
+                    if (textContent.items.length === 0) {
+                        // No text found, mark for OCR if enabled
+                        if (ocrEnabled) {
+                            pagesNeedingOCR.push(i);
+                        }
+                        pageText = '*[No extractable text found]*';
+                    } else {
+                        // Sort items by position (top to bottom, left to right)
+                        const sortedItems = textContent.items.sort((a, b) => {
+                            const yDiff = b.transform[5] - a.transform[5]; // Higher Y first (top to bottom)
+                            if (Math.abs(yDiff) > 5) return yDiff;
+                            return a.transform[4] - b.transform[4]; // Left to right
+                        });
+                        
+                        sortedItems.forEach((item, index) => {
+                            const currentY = Math.round(item.transform[5]);
+                            const currentX = Math.round(item.transform[4]);
+                            const fontSize = Math.round(item.transform[0] * 100) / 100;
+                            const text = item.str.trim();
+                            
+                            if (!text) return;
+                            
+                            // Detect line breaks
+                            if (lastY !== null && Math.abs(currentY - lastY) > 5) {
+                                if (lineBuffer.trim()) {
+                                    // Detect headers based on font size
+                                    if (lastFontSize && lastFontSize > 14) {
+                                        if (lastFontSize > 20) {
+                                            pageText += '\n# ' + lineBuffer.trim() + '\n\n';
+                                        } else if (lastFontSize > 16) {
+                                            pageText += '\n## ' + lineBuffer.trim() + '\n\n';
+                                        } else {
+                                            pageText += '\n### ' + lineBuffer.trim() + '\n\n';
+                                        }
+                                    } else {
+                                        pageText += lineBuffer.trim() + '\n\n';
+                                    }
+                                }
+                                lineBuffer = '';
+                            }
+                            
+                            // Add space if needed
+                            if (lineBuffer && !lineBuffer.endsWith(' ') && !text.startsWith(' ')) {
+                                lineBuffer += ' ';
+                            }
+                            
+                            lineBuffer += text;
+                            lastY = currentY;
+                            lastFontSize = fontSize;
+                        });
+                        
+                        // Add remaining buffer
+                        if (lineBuffer.trim()) {
+                            if (lastFontSize && lastFontSize > 14) {
+                                if (lastFontSize > 20) {
+                                    pageText += '\n# ' + lineBuffer.trim() + '\n\n';
+                                } else if (lastFontSize > 16) {
+                                    pageText += '\n## ' + lineBuffer.trim() + '\n\n';
+                                } else {
+                                    pageText += '\n### ' + lineBuffer.trim() + '\n\n';
+                                }
+                            } else {
+                                pageText += lineBuffer.trim() + '\n\n';
+                            }
+                        }
+                    }
+
+                    if (i > 1) fullText += '\n---\n\n';
+                    fullText += `# Page ${i}\n\n` + pageText.trim();
+                }
+
+                // --- START: CORRECTED OCR BLOCK ---
+                // OCR processing if enabled and needed
+                if (ocrEnabled && pagesNeedingOCR.length > 0) {
+                    updateProcessingStep(3);
+                    updateProgress(50, 'Initializing OCR engine...');
+                    
+                    console.log(`Running OCR on ${pagesNeedingOCR.length} pages...`);
+                    
+                    try {
+                        // Create the worker once outside the loop for efficiency
+                        const worker = await Tesseract.createWorker('eng');
+                        
+                        for (let i = 0; i < pagesNeedingOCR.length; i++) {
+                            const pageNum = pagesNeedingOCR[i];
+                            const progressPercent = 50 + ((i + 1) / pagesNeedingOCR.length) * 30;
+                            updateProgress(progressPercent, `OCR processing page ${pageNum} (${i + 1}/${pagesNeedingOCR.length})...`);
+                            
+                            // Render page as canvas
+                            const page = await pdf.getPage(pageNum);
+                            const scale = 2; // Higher scale for better OCR accuracy
+                            const viewport = page.getViewport({ scale });
+                            
+                            const canvas = document.createElement('canvas');
+                            canvas.width = viewport.width;
+                            canvas.height = viewport.height;
+                            const context = canvas.getContext('2d');
+                            
+                            await page.render({
+                                canvasContext: context,
+                                viewport: viewport
+                            }).promise;
+                            
+                            // Run OCR on the canvas
+                            const { data: { text } } = await worker.recognize(canvas);
+                            
+                            if (text && text.trim()) {
+                                // Replace the placeholder text with OCR result
+                                const pageMarker = `# Page ${pageNum}\n\n*[No extractable text found]*`;
+                                const ocrText = `# Page ${pageNum}\n\n*[Extracted using OCR]*\n\n${text.trim()}`;
+                                fullText = fullText.replace(pageMarker, ocrText);
+                            }
+                        }
+                        
+                        // Terminate the worker after all pages are processed
+                        await worker.terminate();
+                        console.log('OCR processing complete');
+                        
+                    } catch (ocrError) {
+                        console.error('OCR processing failed:', ocrError);
+                        fullText += `\n\n---\n\n**OCR Processing Note:** OCR failed for ${pagesNeedingOCR.length} pages. Error: ${ocrError.message}`;
+                    }
+                }
+                // --- END: CORRECTED OCR BLOCK ---
+
+                updateProcessingStep(4);
+                updateProgress(85, 'Formatting markdown...');
+
+                // Provide feedback about extraction quality
+                console.log(`Extraction complete: ${totalTextItems} text items found across ${pageCount} pages`);
+
+                if (totalTextItems === 0 && !ocrEnabled) {
+                    fullText = `# PDF Analysis Results\n\n**File:** ${file.name}  \n**Pages:** ${pageCount}  \n**Status:** ⚠️ **Image-based PDF detected**\n\n## Notice\nThis PDF appears to contain primarily images or scanned content. No extractable text was found.\n\n### Recommendation:\n✅ **Enable OCR** using the toggle above and try again to extract text from images.\n\n### Technical Details:\n- Total pages processed: ${pageCount}\n- Text elements found: ${totalTextItems}\n- OCR available: Yes (toggle OCR option above)`;
+                } else if (totalTextItems === 0 && ocrEnabled && pagesNeedingOCR.length === 0) {
+                    fullText = `# PDF Analysis Results\n\n**File:** ${file.name}  \n**Pages:** ${pageCount}  \n**Status:** ❌ **No readable content found**\n\n## Issue\nThis PDF could not be processed even with OCR enabled. This might be due to:\n- Corrupted or damaged file\n- Unsupported PDF format\n- Password protection\n- Very low quality images\n\nPlease try a different PDF file or check the original source.`;
+                }
+
+                // Clean up and format the text
+                extractedMarkdown = formatMarkdown(fullText);
+                
+                updateProgress(100, 'Complete!');
+                
+                // Update UI
+                updateStats(pageCount, extractedMarkdown);
+                document.getElementById('markdownOutput').value = extractedMarkdown;
+                document.getElementById('previewOutput').innerHTML = markdownToHTML(extractedMarkdown);
+                
+                setTimeout(() => {
+                    processingSection.style.display = 'none';
+                    resultsSection.style.display = 'block';
+                }, 500);
+
+            } catch (error) {
+                console.error('Error processing PDF:', error);
+                
+                // Show detailed error message
+                let errorMsg = 'Error processing PDF: ';
+                if (error.message.includes('Invalid PDF')) {
+                    errorMsg += 'The file does not appear to be a valid PDF.';
+                } else if (error.message.includes('corrupted')) {
+                    errorMsg += 'The PDF file appears to be corrupted or incomplete.';
+                } else if (error.message.includes('password')) {
+                    errorMsg += 'This PDF is password protected and cannot be processed.';
+                } else {
+                    errorMsg += error.message;
+                }
+                
+                // Show error in results instead of alert
+                extractedMarkdown = `# PDF Processing Error\n\n❌ **${errorMsg}**\n\n## Troubleshooting\n- Ensure the file is a valid PDF\n- Check that the PDF is not corrupted\n- Try enabling OCR for image-based PDFs\n- Try a different PDF file\n- Make sure the PDF is not password protected\n\n## File Information\n- **Name:** ${file.name}\n- **Size:** ${(file.size / 1024 / 1024).toFixed(2)} MB\n- **Type:** ${file.type}`;
+                
+                updateStats(0, extractedMarkdown);
+                document.getElementById('markdownOutput').value = extractedMarkdown;
+                document.getElementById('previewOutput').innerHTML = markdownToHTML(extractedMarkdown);
+                
+                processingSection.style.display = 'none';
+                resultsSection.style.display = 'block';
+            }
+        }
+
+        function formatMarkdown(text) {
+            return text
+                // Clean up extra whitespace
+                .replace(/\s+/g, ' ')
+                // Fix paragraph breaks
+                .replace(/\. ([A-Z])/g, '.\n\n$1')
+                // Create bullet points from common patterns
+                .replace(/([•·▪▫‣⁃])\s*/g, '- ')
+                // Format numbered lists
+                .replace(/(\d+)\.\s+/g, '$1. ')
+                // Clean up multiple newlines
+                .replace(/\n{3,}/g, '\n\n')
+                // Trim whitespace
+                .trim();
+        }
+
+        function markdownToHTML(markdown) {
+            return markdown
+                // Headers
+                .replace(/^### (.*$)/gm, '<h3>$1</h3>')
+                .replace(/^## (.*$)/gm, '<h2>$1</h2>')
+                .replace(/^# (.*$)/gm, '<h1>$1</h1>')
+                // Bold and italic
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                // Code
+                .replace(/`(.*?)`/g, '<code>$1</code>')
+                // Lists
+                .replace(/^\- (.*$)/gm, '<li>$1</li>')
+                .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
+                .replace(/^\d+\. (.*$)/gm, '<li>$1</li>')
+                // Horizontal rules
+                .replace(/^---$/gm, '<hr>')
+                // Paragraphs
+                .replace(/\n\n/g, '</p><p>')
+                .replace(/^/, '<p>')
+                .replace(/$/, '</p>')
+                // Clean up empty paragraphs
+                .replace(/<p><\/p>/g, '')
+                // Fix list formatting
+                .replace(/<\/p><ul>/g, '<ul>')
+                .replace(/<\/ul><p>/g, '</ul>');
+        }
+
+        function updateStats(pages, text) {
+            const wordCount = text.split(/\s+/).filter(word => word.length > 0).length;
+            const charCount = text.length;
+
+            document.getElementById('pageCount').textContent = pages;
+            document.getElementById('wordCount').textContent = wordCount.toLocaleString();
+            document.getElementById('charCount').textContent = charCount.toLocaleString();
+        }
+
+        function copyMarkdown() {
+            const textarea = document.getElementById('markdownOutput');
+            textarea.select();
+            document.execCommand('copy');
+            
+            const btn = event.target;
+            const originalText = btn.textContent;
+            btn.textContent = 'Copied!';
+            setTimeout(() => btn.textContent = originalText, 2000);
+        }
+
+        function downloadMarkdown() {
+            const blob = new Blob([extractedMarkdown], { type: 'text/markdown' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'extracted-text.md';
+            document.body.appendChild(a);
+a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            const btn = event.target;
+            const originalText = btn.textContent;
+            btn.textContent = 'Downloaded!';
+            setTimeout(() => btn.textContent = originalText, 2000);
+        }
+    </script>
+</body>
+</html>
